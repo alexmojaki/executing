@@ -166,7 +166,7 @@ class PositionNodeFinder(object):
     def __init__(
         self,
         frame: FrameType,
-        stmts: Set[EnhancedAST],
+        stmts: Optional[Set[EnhancedAST]],
         tree: ast.Module,
         lasti: int,
         source: Source,
