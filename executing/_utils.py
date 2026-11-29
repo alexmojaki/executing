@@ -1,8 +1,10 @@
 import ast
 import sys
 import dis
-from typing import Optional, cast, Any, Iterator
+from typing import Optional, cast, Any, Iterator, List
 import types
+from dataclasses import dataclass
+from functools import lru_cache
 
 
 def assert_(condition: Any, message: str = "") -> None:
@@ -81,14 +83,31 @@ class EnhancedInstruction(Instruction):
     _copied: bool
 
 
-def get_instructions(co: types.CodeType) -> Iterator[EnhancedInstruction]:
+@dataclass(frozen=True, eq=False)
+class CodeKey:
+    code: types.CodeType
+
+    def __hash__(self) -> int:
+        return id(self.code)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CodeKey):
+            return NotImplemented
+        return self.code is other.code
+
+
+@lru_cache(128)
+def get_instructions(code_key: CodeKey) -> List[EnhancedInstruction]:
+    co = code_key.code
     lineno = co.co_firstlineno
+    instructions = []
     for inst in _get_instructions(co):
         inst = cast(EnhancedInstruction, inst)
         lineno = inst.starts_line or lineno
         assert_(lineno)
         inst.lineno = lineno
-        yield inst
+        instructions.append(inst)
+    return instructions
 
 
 def mangled_name(node: EnhancedAST) -> str:
