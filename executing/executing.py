@@ -237,8 +237,8 @@ class Source(object):
             lasti = frame.f_lasti
 
         code = frame.f_code
-        key = (code, id(code), lasti)
-        executing_cache: Dict[Tuple[types.CodeType, int, int], Any] = cls._class_local(
+        key = (CodeKey(code), lasti)
+        executing_cache: Dict[Tuple[CodeKey, int], Any] = cls._class_local(
             "__executing_cache", {}
         )
 
@@ -310,9 +310,11 @@ class Source(object):
         (as opposed to subclasses), setting default if necessary
         """
         # classes have a mappingproxy preventing us from using setdefault
-        result = cls.__dict__.get(name, default)
-        setattr(cls, name, result)
-        return result
+        try:
+            return cls.__dict__[name]
+        except KeyError:
+            setattr(cls, name, default)
+            return default
 
     @cache
     def statements_at_line(self, lineno: int) -> Set[EnhancedAST]:
