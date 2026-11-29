@@ -3,7 +3,6 @@ import sys
 import dis
 from typing import Optional, cast, Any, Iterator, List
 import types
-from dataclasses import dataclass
 from functools import lru_cache
 
 
@@ -83,9 +82,13 @@ class EnhancedInstruction(Instruction):
     _copied: bool
 
 
-@dataclass(frozen=True, eq=False)
 class CodeKey:
-    code: types.CodeType
+    """An identity-based key that keeps its code object alive."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: types.CodeType) -> None:
+        self.code = code
 
     def __hash__(self) -> int:
         return id(self.code)
