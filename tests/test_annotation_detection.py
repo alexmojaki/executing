@@ -4,6 +4,7 @@ import sys
 import pytest
 
 from executing import only
+from executing._utils import CodeKey
 from tests.utils import nested_codes
 
 pytestmark = pytest.mark.skipif(
@@ -32,7 +33,7 @@ def test_annotation_header_ends_at_body(source, name):
         if code.co_name == name
     )
     instructions = list(dis.get_instructions(code))
-    end = annotation_header_end(code)
+    end = annotation_header_end(CodeKey(code))
     raise_index = only(
         i for i, inst in enumerate(instructions) if inst.opname == "RAISE_VARARGS"
     )
