@@ -1,21 +1,10 @@
 import ast
 import sys
 import dis
-from typing import (
-    Optional,
-    cast,
-    Any,
-    Callable,
-    Generic,
-    Iterator,
-    List,
-    Tuple,
-    TypeVar,
-)
+from typing import Optional, cast, Any, Iterator, List
 import types
-from collections import OrderedDict
-from threading import RLock
-from functools import update_wrapper
+from dataclasses import dataclass
+from functools import lru_cache
 
 
 def assert_(condition: Any, message: str = "") -> None:
@@ -94,42 +83,22 @@ class EnhancedInstruction(Instruction):
     _copied: bool
 
 
-T = TypeVar("T")
+@dataclass(frozen=True, eq=False)
+class CodeKey:
+    code: types.CodeType
+
+    def __hash__(self) -> int:
+        return id(self.code)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CodeKey):
+            return NotImplemented
+        return self.code is other.code
 
 
-class CodeCache(Generic[T]):
-    """Cache a function of one code object by identity, retaining at most 128 results."""
-
-    def __init__(self, function: Callable[[types.CodeType], T]) -> None:
-        self._function = function
-        self._entries: OrderedDict[int, Tuple[types.CodeType, T]] = OrderedDict()
-        self._lock = RLock()
-        update_wrapper(self, function)
-
-    def __call__(self, code: types.CodeType) -> T:
-        key = id(code)
-        with self._lock:
-            entry = self._entries.get(key)
-            if entry is not None:
-                self._entries.move_to_end(key)
-                return entry[1]
-
-        result = self._function(code)
-        with self._lock:
-            # Retaining the code object prevents reuse of its id while cached.
-            self._entries[key] = code, result
-            self._entries.move_to_end(key)
-            if len(self._entries) > 128:
-                self._entries.popitem(last=False)
-        return result
-
-    def cache_clear(self) -> None:
-        with self._lock:
-            self._entries.clear()
-
-
-@CodeCache
-def get_instructions(co: types.CodeType) -> List[EnhancedInstruction]:
+@lru_cache(128)
+def get_instructions(code_key: CodeKey) -> List[EnhancedInstruction]:
+    co = code_key.code
     lineno = co.co_firstlineno
     instructions = []
     for inst in _get_instructions(co):

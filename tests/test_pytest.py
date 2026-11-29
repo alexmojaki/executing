@@ -15,7 +15,7 @@ import executing.executing
 from executing import Source, NotOneValueFound
 from executing._exceptions import KnownIssue
 from executing.executing import is_ipython_cell_code, is_rewritten_by_pytest
-from executing._utils import get_instructions, mangled_name
+from executing._utils import get_instructions, mangled_name, CodeKey
 
 from textwrap import indent
 
@@ -191,7 +191,7 @@ def test_mangled_name():
         }
 
         def collect_names(code):
-            for instruction in get_instructions(code):
+            for instruction in get_instructions(CodeKey(code)):
                 if instruction.opname in (
                     "STORE_NAME",
                     "LOAD_NAME",

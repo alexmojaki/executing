@@ -24,7 +24,7 @@ from .executing import (
     assert_,
 )
 from ._exceptions import KnownIssue, VerifierFailure
-from ._utils import mangled_name, CodeCache
+from ._utils import mangled_name, CodeKey
 
 from functools import lru_cache
 import itertools
@@ -46,9 +46,9 @@ def node_and_parents(node: EnhancedAST) -> Iterator[EnhancedAST]:
     yield from parents(node)
 
 
-@CodeCache
-def get_instructions(code: CodeType) -> dict[int, dis.Instruction]:
-    return {bc.offset: bc for bc in dis.get_instructions(code)}
+@lru_cache(128)
+def get_instructions(code_key: CodeKey) -> dict[int, dis.Instruction]:
+    return {bc.offset: bc for bc in dis.get_instructions(code_key.code)}
 
 
 @lru_cache(128)
@@ -90,7 +90,7 @@ def annotation_header_end(code: CodeType) -> Optional[int]:
     # Closure setup may precede RESUME when annotations use captured names.
     instructions = itertools.dropwhile(
         lambda inst: inst.opname in ("COPY_FREE_VARS", "MAKE_CELL"),
-        get_instructions(code).values(),
+        get_instructions(CodeKey(code)).values(),
     )
     header = list(itertools.islice(instructions, 8))
     if [inst.opname for inst in header] != [
@@ -171,7 +171,7 @@ class PositionNodeFinder(object):
         lasti: int,
         source: Source,
     ):
-        self.bc_dict = get_instructions(frame.f_code)
+        self.bc_dict = get_instructions(CodeKey(frame.f_code))
         self.frame = frame
 
         self.source = source

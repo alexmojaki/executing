@@ -15,7 +15,7 @@ import unittest
 from collections import defaultdict, namedtuple
 from random import shuffle
 import pytest
-from executing._utils import mangled_name
+from executing._utils import mangled_name, CodeKey
 
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
@@ -1173,7 +1173,7 @@ class TestFiles:
 
     def check_code(self, code, nodes, decorators, check_names):
         linestarts = dict(dis.findlinestarts(code))
-        instructions = list(get_instructions(code))
+        instructions = list(get_instructions(CodeKey(code)))
         lineno = None
         for inst_index, inst in enumerate(instructions):
             if hasattr(self, "start_time"):
@@ -1637,7 +1637,7 @@ def find_qualnames(code, prefix=""):
         if type(subcode) != type(code):
             continue
         qualname = prefix + subcode.co_name
-        instructions = list(get_instructions(subcode))[:4]
+        instructions = list(get_instructions(CodeKey(subcode)))[:4]
         opnames = [inst.opname for inst in instructions]
         arg_reprs = [inst.argrepr for inst in instructions]
         is_class = (

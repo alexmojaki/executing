@@ -66,6 +66,7 @@ from ._utils import (
     EnhancedInstruction,
     Instruction,
     get_instructions,
+    CodeKey,
 )
 
 
@@ -518,7 +519,7 @@ def is_rewritten_by_pytest(code: types.CodeType) -> bool:
         bc.opname != "LOAD_CONST"
         and isinstance(bc.argval, str)
         and bc.argval.startswith("@py")
-        for bc in get_instructions(code)
+        for bc in get_instructions(CodeKey(code))
     )
 
 
@@ -669,7 +670,7 @@ class SentinelNodeFinder(object):
     def clean_instructions(self, code: types.CodeType) -> List[EnhancedInstruction]:
         return [
             inst
-            for inst in get_instructions(code)
+            for inst in get_instructions(CodeKey(code))
             if inst.opname not in ("EXTENDED_ARG", "NOP")
             if inst.lineno not in self.ignore_linenos
         ]
@@ -817,7 +818,7 @@ class SentinelNodeFinder(object):
         # Don't use get_original_clean_instructions
         # because we need the actual instructions including
         # EXTENDED_ARG
-        instructions = get_instructions(self.code)
+        instructions = get_instructions(CodeKey(self.code))
         index = only(i for i, inst in enumerate(instructions) if inst.offset == lasti)
 
         while True:
