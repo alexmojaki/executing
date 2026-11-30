@@ -23,6 +23,7 @@ if sys.version_info >= (3, 4):
 
     class Instruction(_Instruction):
         lineno: int
+
 else:
     from collections import namedtuple
 
@@ -94,9 +95,10 @@ class CodeKey:
         return id(self.code)
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, CodeKey):
+        try:
+            return self.code is other.code  # type: ignore
+        except AttributeError:
             return NotImplemented
-        return self.code is other.code
 
 
 @lru_cache(128)
