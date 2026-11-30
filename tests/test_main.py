@@ -410,11 +410,18 @@ class TestStuff(unittest.TestCase):
         self.assert_qualname(foo, "lambda_maker.<locals>.foo")
         self.assert_qualname(foo.x, "lambda_maker.<locals>.<lambda>")
         self.assert_qualname(foo(), "lambda_maker.<locals>.foo.<locals>.<lambda>")
-        self.assert_qualname(
-            foo()(),
-            "lambda_maker.<locals>.foo.<locals>.<lambda>",
-            check_actual_qualname=False,
-        )
+        nested_lambda = foo()()
+        if sys.version_info >= (3, 11):
+            self.assert_qualname(
+                nested_lambda,
+                "lambda_maker.<locals>.foo.<locals>.<lambda>.<locals>.<lambda>",
+            )
+        else:
+            self.assert_qualname(
+                nested_lambda,
+                "lambda_maker.<locals>.foo.<locals>.<lambda>",
+                check_actual_qualname=False,
+            )
 
     def test_extended_arg(self):
         source = "tester(6)\n%s\ntester(9)" % list(range(66000))
