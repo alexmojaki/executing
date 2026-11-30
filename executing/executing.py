@@ -231,11 +231,9 @@ class Source(object):
             #  or with a finally clause."
             tb = frame_or_tb
             frame = tb.tb_frame
-            lineno = tb.tb_lineno
             lasti = tb.tb_lasti
         else:
             frame = frame_or_tb
-            lineno = frame.f_lineno
             lasti = frame.f_lasti
 
         code = frame.f_code
@@ -250,25 +248,56 @@ class Source(object):
             source = cls.for_frame(frame)
             tree = source.tree
             if tree:
+                use_positions = False
                 try:
-                    stmts = source.statements_at_line(lineno)
-                    if stmts:
-                        if is_ipython_cell_code(code):
-                            decorator, node = find_node_ipython(
-                                frame, lasti, stmts, source
-                            )
-                        else:
-                            node_finder = NodeFinder(frame, stmts, tree, lasti, source)
-                            node = node_finder.result
-                            decorator = node_finder.decorator
+                    ipython = is_ipython_cell_code(code)
+                    if sys.version_info >= (3, 11) and not ipython:
+                        # Position-based lookup does not need candidate statements.
+                        use_positions = True
+                        node_finder = NodeFinder(frame, None, tree, lasti, source)
+                        node = node_finder.result
+                        decorator = node_finder.decorator
+                    else:
+                        lineno = (
+                            frame_or_tb.tb_lineno
+                            if isinstance(frame_or_tb, types.TracebackType)
+                            else frame.f_lineno
+                        )
+                        stmts = source.statements_at_line(lineno)
+                        if stmts:
+                            if ipython:
+                                decorator, node = find_node_ipython(
+                                    frame, lasti, stmts, source
+                                )
+                            else:
+                                node_finder = NodeFinder(
+                                    frame, stmts, tree, lasti, source
+                                )
+                                node = node_finder.result
+                                decorator = node_finder.decorator
 
                     if node:
                         new_stmts = {statement_containing_node(node)}
-                        assert_(new_stmts <= stmts)
+                        assert_(stmts is None or new_stmts <= stmts)
                         stmts = new_stmts
                 except Exception:
                     if TESTING:
                         raise
+
+                if use_positions and stmts is None:
+                    # Unknown nodes still expose the line's candidate statements.
+                    # Resolve the potentially expensive line number only here;
+                    # successful position lookups already have all they need.
+                    try:
+                        lineno = (
+                            frame_or_tb.tb_lineno
+                            if isinstance(frame_or_tb, types.TracebackType)
+                            else frame.f_lineno
+                        )
+                        stmts = source.statements_at_line(lineno)
+                    except Exception:
+                        if TESTING:
+                            raise
 
             executing_cache[key] = args = source, node, stmts, decorator
 
