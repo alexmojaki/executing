@@ -3,7 +3,6 @@ import sys
 import dis
 from typing import Optional, cast, Any, Iterator, List
 import types
-from dataclasses import dataclass
 from functools import lru_cache
 
 
@@ -24,6 +23,7 @@ if sys.version_info >= (3, 4):
 
     class Instruction(_Instruction):
         lineno: int
+
 else:
     from collections import namedtuple
 
@@ -83,17 +83,22 @@ class EnhancedInstruction(Instruction):
     _copied: bool
 
 
-@dataclass(frozen=True, eq=False)
 class CodeKey:
-    code: types.CodeType
+    """An identity-based key that keeps its code object alive."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: types.CodeType) -> None:
+        self.code = code
 
     def __hash__(self) -> int:
         return id(self.code)
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, CodeKey):
+        try:
+            return self.code is other.code  # type: ignore
+        except AttributeError:
             return NotImplemented
-        return self.code is other.code
 
 
 @lru_cache(128)

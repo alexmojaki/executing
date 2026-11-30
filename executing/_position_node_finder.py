@@ -2,7 +2,7 @@ import ast
 import sys
 import dis
 from inspect import CO_VARARGS, CO_VARKEYWORDS
-from types import CodeType, FrameType
+from types import FrameType
 from typing import (
     Any,
     Callable,
@@ -52,7 +52,7 @@ def get_instructions(code_key: CodeKey) -> dict[int, dis.Instruction]:
 
 
 @lru_cache(128)
-def annotation_header_end(code: CodeType) -> Optional[int]:
+def annotation_header_end(code_key: CodeKey) -> Optional[int]:
     """Return the bytecode offset after a recognized annotation header.
 
     Python 3.14+ generates functions to evaluate deferred annotations,
@@ -76,6 +76,7 @@ def annotation_header_end(code: CodeType) -> Optional[int]:
     if sys.version_info < (3, 14):
         return None
 
+    code = code_key.code
     # Generated evaluators take one positional-only format argument;
     # its internal name can be either `format` or `.format`.
     if (
@@ -90,7 +91,7 @@ def annotation_header_end(code: CodeType) -> Optional[int]:
     # Closure setup may precede RESUME when annotations use captured names.
     instructions = itertools.dropwhile(
         lambda inst: inst.opname in ("COPY_FREE_VARS", "MAKE_CELL"),
-        get_instructions(CodeKey(code)).values(),
+        get_instructions(code_key).values(),
     )
     header = list(itertools.islice(instructions, 8))
     if [inst.opname for inst in header] != [
@@ -533,7 +534,9 @@ class PositionNodeFinder(object):
                 self.result = cast(EnhancedAST, node.operand)
 
         if sys.version_info >= (3, 14):
-            if (header_end := annotation_header_end(self.frame.f_code)) is not None:
+            if (
+                header_end := annotation_header_end(CodeKey(self.frame.f_code))
+            ) is not None:
                 last_offset = list(self.bc_dict.keys())[-1]
                 if not (header_end <= instruction.offset < last_offset - 4):
                     # https://github.com/python/cpython/issues/135700
