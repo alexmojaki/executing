@@ -141,7 +141,7 @@ class Source(object):
 
         self._nodes_by_line = defaultdict(list)
         self.tree = None
-        self._qualnames = {}
+        self._qualnames: Optional[Dict[Tuple[str, int], str]] = None
         self._asttokens: Optional[ASTTokens] = None
         self._asttext: Optional[ASTText] = None
 
@@ -155,10 +155,6 @@ class Source(object):
                     cast(EnhancedAST, child).parent = cast(EnhancedAST, node)
                 for lineno in node_linenos(node):
                     self._nodes_by_line[lineno].append(node)
-
-            visitor = QualnameVisitor()
-            visitor.visit(self.tree)
-            self._qualnames = visitor.qualnames
 
     @classmethod
     def for_frame(cls, frame: types.FrameType, use_cache: bool = True) -> Source:
@@ -391,21 +387,31 @@ class Source(object):
             - A frame `frame` for an execution of `func`, meaning:
                 `frame.f_code is func.__code__`
 
-        `Source.for_frame(frame).code_qualname(frame.f_code)`
-        will be equal to `func.__qualname__`*. Works for Python 2 as well,
-        where of course no `__qualname__` attribute exists.
+        `Source.for_frame(frame).code_qualname(frame.f_code)` will be equal to
+        `func.__qualname__`. On Python versions without `code.co_qualname`, the
+        qualified name is reconstructed from the AST.
 
         Falls back to `code.co_name` if there is no appropriate qualname.
 
         Based on https://github.com/wbolster/qualname
 
-        (* unless `func` is a lambda
-        nested inside another lambda on the same line, in which case
-        the outer lambda's qualname will be returned for the codes
-        of both lambdas)
+        The AST fallback cannot distinguish a lambda nested inside another
+        lambda on the same line and returns the outer lambda's qualname for
+        both code objects.
         """
         assert_(code.co_filename == self.filename)
-        return self._qualnames.get((code.co_name, code.co_firstlineno), code.co_name)
+
+        if sys.version_info >= (3, 11):
+            return code.co_qualname
+
+        qualnames = self._qualnames
+        if qualnames is None:
+            visitor = QualnameVisitor()
+            if self.tree is not None:
+                visitor.visit(self.tree)
+            qualnames = self._qualnames = visitor.qualnames
+
+        return qualnames.get((code.co_name, code.co_firstlineno), code.co_name)
 
 
 class Executing(object):
