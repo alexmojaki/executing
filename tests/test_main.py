@@ -457,40 +457,39 @@ class TestStuff(unittest.TestCase):
 
     def test_store_attr_multiline(self):
         # fmt: off
-        if sys.version_info >= (3,11):
-            tester.x \
-            .y = 1
+        tester.x \
+        .y = 1
 
-            tester.x. \
-            y = 2
+        tester.x. \
+        y = 2
 
-            tester \
-            .x.y = 3
+        tester \
+        .x.y = 3
 
-            tester. \
-            x.y = 4
+        tester. \
+        x.y = 4
 
-            tester \
-            . \
-            x \
-            . \
-            y \
-            = \
-            4
-
-            tester \
-           . \
-          x \
-         . \
+        tester \
+        . \
+        x \
+        . \
         y \
-       = \
-      4
-            (tester
-           .
-          x
-         .
-        y
-       ) = 4
+        = \
+        4
+
+        tester \
+       . \
+      x \
+     . \
+    y \
+   = \
+  4
+        (tester
+       .
+      x
+     .
+    y
+   ) = 4
         # fmt: on
 
     def test_del_attr_multiline(self):
@@ -511,23 +510,38 @@ class TestStuff(unittest.TestCase):
 
     def test_method_call_multiline(self):
         # fmt: off
-        if sys.version_info >= (3,11):
-            tester.method(
-                tester,
-            ).other_method(
-                5
-            )
+        tester.method(
+            tester,
+        ).other_method(
+            5
+        )
 
-            tester.a().b()\
-                .c().d()\
-                .e(tester.x1().x2()
-                .y1()
-                .y2()).foo.bar.spam()
+        tester.a().b()\
+            .c().d()\
+            .e(tester.x1().x2()
+            .y1()
+            .y2()).foo.bar.spam()
 
-            assert 5== tester.a\
-                    (tester).\
-                    b(5)
+        assert 5== tester.a\
+                (tester).\
+                b(5)
         # fmt: on
+
+    def test_tester_check_no_reentry(self):
+        calls = 0
+        orig_get_executing = tester.get_executing
+
+        def counting_get_executing(frame):
+            nonlocal calls
+            calls += 1
+            return orig_get_executing(frame)
+
+        object.__setattr__(tester, "get_executing", counting_get_executing)
+        try:
+            tester.x.y = 1
+        finally:
+            object.__delattr__(tester, "get_executing")
+        self.assertEqual(calls, 2)
 
     def test_call_things(self):
         # call things which are no methods or functions

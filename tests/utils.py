@@ -24,6 +24,7 @@ class Tester(object):
     def __init__(self):
         self.decorators = []
         self.__name__ = ""  # weird pypy3.6 thing
+        self.checking = 0
 
     def test_set_private_attrs(self):
         # Test that attributes with leading __ are handled properly,
@@ -46,14 +47,20 @@ class Tester(object):
 
     def check(self, node, value):
         frame = inspect.currentframe().f_back.f_back
-        result = eval(
-            compile(ast.Expression(node), frame.f_code.co_filename, "eval"),
-            frame.f_globals,
-            frame.f_locals,
-        )
+        self.checking += 1
+        try:
+            result = eval(
+                compile(ast.Expression(node), frame.f_code.co_filename, "eval"),
+                frame.f_globals,
+                frame.f_locals,
+            )
+        finally:
+            self.checking -= 1
         assert result == value, (result, value)
 
     def __call__(self, arg=non_existing_argument, check_func=True):
+        if self.checking:
+            return tester if arg is non_existing_argument else arg
         ex = self.get_executing(inspect.currentframe().f_back)
         if ex.decorator:
             assert {ex.node} == ex.statements
@@ -79,6 +86,8 @@ class Tester(object):
             return arg
 
     def __getattr__(self, item):
+        if self.checking:
+            return self
         parent_frame = inspect.currentframe().f_back
 
         # pytest is accessing tester to check if it is a test function
@@ -90,13 +99,15 @@ class Tester(object):
         return self
 
     def __getitem__(self, item):
+        if self.checking:
+            return self
         node = self.get_node(ast.Subscript)
         self.check(node.value, self)
         self.check(subscript_item(node), item)
         return self
 
     def __setattr__(self, name, value):
-        if name in ("decorators", "__name__"):
+        if name in ("decorators", "__name__", "checking"):
             super(Tester, self).__setattr__(name, value)
             return
 
@@ -125,6 +136,8 @@ class Tester(object):
         return self
 
     def __add__(self, other):
+        if self.checking:
+            return self
         node = self.get_node(ast.BinOp)
         self.check(node.left, self)
         self.check(node.right, other)
@@ -133,6 +146,8 @@ class Tester(object):
     __pow__ = __mul__ = __sub__ = __add__
 
     def __invert__(self):
+        if self.checking:
+            return self
         node = self.get_node(ast.UnaryOp)
         self.check(node.operand, self)
         return self
@@ -140,6 +155,8 @@ class Tester(object):
     __neg__ = __pos__ = __invert__
 
     def __lt__(self, other):
+        if self.checking:
+            return self
         node = self.get_node(ast.Compare)
         self.check(node.left, self)
         self.check(node.comparators[0], other)
@@ -148,6 +165,8 @@ class Tester(object):
     __ne__ = __ge__ = __lt__
 
     def __bool__(self):
+        if self.checking:
+            return False
         if sys.version_info >= (3, 11):
             self.get_node(ast.BoolOp)
             return False
