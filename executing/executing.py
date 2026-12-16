@@ -33,7 +33,7 @@ import re
 import sys
 import types
 from collections import defaultdict
-from copy import deepcopy
+from copy import copy, deepcopy
 from functools import lru_cache
 from itertools import islice
 from itertools import zip_longest
@@ -736,6 +736,7 @@ class SentinelNodeFinder(object):
                 op=ast.Pow(),
                 right=ast.Constant(sentinel),
             )
+            ast.copy_location(replacement, expr)
             ast.fix_missing_locations(replacement)
             setter(replacement)
             try:
@@ -804,8 +805,65 @@ class SentinelNodeFinder(object):
 
                 yield expr
 
+    def _tree_for_compile(self) -> ast.Module:
+        tree = self.tree
+        if (
+            self.is_pytest
+            and self.code.co_name == "<module>"
+            and "@py_builtins" in self.code.co_names
+            and "@pytest_ar" in self.code.co_names
+        ):
+            lineno = next(
+                (
+                    inst.lineno
+                    for inst in get_instructions(CodeKey(self.code))
+                    if inst.opname == "STORE_NAME" and inst.argval == "@py_builtins"
+                ),
+                None,
+            )
+            if lineno is not None:
+                pos = 0
+                expect_docstring = True
+                for item in tree.body:
+                    if (
+                        expect_docstring
+                        and isinstance(item, ast.Expr)
+                        and isinstance(item.value, ast.Constant)
+                        and isinstance(item.value.value, str)
+                    ):
+                        expect_docstring = False
+                        pos += 1
+                    elif (
+                        isinstance(item, ast.ImportFrom)
+                        and item.module == "__future__"
+                        and item.level == 0
+                    ):
+                        pos += 1
+                    else:
+                        break
+                imports: List[ast.stmt] = [
+                    ast.fix_missing_locations(
+                        ast.Import(
+                            [ast.alias("builtins", "@py_builtins")],
+                            lineno=lineno,
+                            col_offset=0,
+                        )
+                    ),
+                    ast.fix_missing_locations(
+                        ast.Import(
+                            [ast.alias("_pytest.assertion.rewrite", "@pytest_ar")],
+                            lineno=lineno,
+                            col_offset=0,
+                        )
+                    ),
+                ]
+                tree = copy(tree)
+                tree.body = list(tree.body)
+                tree.body[pos:pos] = imports
+        return tree
+
     def compile_instructions(self) -> List[EnhancedInstruction]:
-        module_code = compile_similar_to(self.tree, self.code)
+        module_code = compile_similar_to(self._tree_for_compile(), self.code)
         code = only(self.find_codes(module_code))
         return self.clean_instructions(code)
 
@@ -1109,8 +1167,15 @@ def assert_linenos(tree: ast.AST) -> Iterator[int]:
         if hasattr(node, "parent") and isinstance(
             statement_containing_node(node), ast.Assert
         ):
-            for lineno in node_linenos(node):
-                yield lineno
+            if (
+                isinstance(node, ast.Assert)
+                and hasattr(node, "end_lineno")
+                and node.end_lineno is not None  # type: ignore[attr-defined]
+            ):
+                yield from range(node.lineno, node.end_lineno + 1)  # type: ignore[attr-defined]
+            else:
+                for lineno in node_linenos(node):
+                    yield lineno
 
 
 def _extract_ipython_statement(stmt: EnhancedAST) -> ast.Module:
