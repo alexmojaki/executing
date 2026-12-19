@@ -34,7 +34,7 @@ import sys
 import types
 from collections import defaultdict
 from copy import deepcopy
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import islice
 from itertools import zip_longest
 from operator import attrgetter
@@ -136,8 +136,8 @@ class Source(object):
         """
 
         self.filename = filename
-        self.text = "".join(lines)
-        self.lines = [line.rstrip("\r\n") for line in lines]
+        self._lines = tuple(lines)
+        self.text = "".join(self._lines)
 
         self._nodes_by_line = defaultdict(list)
         self.tree = None
@@ -159,6 +159,10 @@ class Source(object):
             visitor = QualnameVisitor()
             visitor.visit(self.tree)
             self._qualnames = visitor.qualnames
+
+    @cached_property
+    def lines(self) -> List[str]:
+        return [line.rstrip("\r\n") for line in self._lines]
 
     @classmethod
     def for_frame(cls, frame: types.FrameType, use_cache: bool = True) -> Source:
