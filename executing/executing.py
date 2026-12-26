@@ -32,7 +32,7 @@ import linecache
 import re
 import sys
 import types
-from collections import defaultdict
+from collections import defaultdict, deque
 from copy import deepcopy
 from functools import lru_cache
 from itertools import islice
@@ -150,9 +150,14 @@ class Source(object):
         except (SyntaxError, ValueError):
             pass
         else:
-            for node in ast.walk(self.tree):
+            # Keep ast.walk's breadth-first order while visiting each child
+            # once for both the traversal and the parent links.
+            pending: deque[ast.AST] = deque([self.tree])
+            while pending:
+                node = pending.popleft()
                 for child in ast.iter_child_nodes(node):
                     cast(EnhancedAST, child).parent = cast(EnhancedAST, node)
+                    pending.append(child)
                 for lineno in node_linenos(node):
                     self._nodes_by_line[lineno].append(node)
 

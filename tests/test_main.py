@@ -52,6 +52,19 @@ def ast_dump(*args, **kwargs):
 
 
 class TestStuff(unittest.TestCase):
+    def test_source_parent_and_line_order(self):
+        source = Source("<test>", ["outer(inner(x), y)\n"])
+        stmt = source.tree.body[0]
+        outer = stmt.value
+        inner, y = outer.args
+        x = inner.args[0]
+        self.assertIs(x.parent, inner)
+        self.assertIs(inner.parent, outer)
+        self.assertIs(y.parent, outer)
+        self.assertEqual(
+            source._nodes_by_line[1], [stmt, outer, outer.func, inner, y, inner.func, x]
+        )
+
     # noinspection PyTrailingSemicolon
     def test_semicolons(self):
         # fmt: off
